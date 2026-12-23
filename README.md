@@ -1,0 +1,22 @@
+# Dell KVM for two Macs
+
+Deskflow shares the keyboard and mouse over the LAN. Each Mac tells the U4025QW to change video when the pointer leaves it in full screen. In picture-by-picture (PBP), only focus changes. This prototype needs two Apple silicon Macs and one U4025QW. The second Mac and physical switching still need testing.
+
+## Pair in split view first
+
+1. Keep both Macs on the LAN independently of the monitor's USB hub. Connect the keyboard and receiver directly to the HDMI Mac so the Dell can't disconnect them when video changes. Eject any drives attached to the monitor before switching. Quit DDPM on both Macs.
+2. Use the Dell joystick to enable DDC/CI and select PIP/PBP → 50%–50%, HDMI on the left and Thunderbolt on the right. Keep the joystick accessible for recovery.
+3. Put this directory on each Mac. Run `make` in it with Xcode Command Line Tools installed to build the pinned [m1ddc](https://github.com/waydabber/m1ddc). Run `./kvm status` on each. On HDMI run `./kvm learn` once while both pictures are visible. This records the firmware's split value without changing the monitor.
+4. Install [Deskflow 1.27](https://github.com/deskflow/deskflow/releases/tag/v1.27.0) on both Macs. Grant the requested macOS input permissions. Use HDMI as server, Thunderbolt as client, arranged left to right with their actual Deskflow names. Keep TLS on and verify the peer fingerprints before trusting. Leave clipboard sharing off unless you want to share copied content. Check that the pointer and typing work in both directions before adding commands.
+5. In Deskflow settings enable the **exit command** on each Mac. Use the absolute path printed by `pwd` in place of `/path/to/dell-kvm`. Deskflow doesn't expand `~`. Leave enter commands disabled.
+
+   - HDMI: `/path/to/dell-kvm/kvm leave hdmi`
+   - Thunderbolt: `/path/to/dell-kvm/kvm leave tb`
+
+6. On HDMI, bind a macOS Shortcut (Run Shell Script) to `/path/to/dell-kvm/kvm toggle`. Use it with focus on HDMI. It alternates between HDMI full screen and the learned split. Set a short switch delay on the Deskflow server to prevent accidental crossings. Optionally bind Deskflow's `switchToNextScreen()` to a separate hotkey.
+
+## Check the first switch
+
+From split view with focus on HDMI, toggle to full screen. Cross right, wait for Thunderbolt video, then cross left to return. Toggle back to split and confirm neither picture changes when crossing. If focus changes but video doesn't, stop typing, use the joystick to select HDMI, disable the exit commands and check `./kvm status` on each active input. A successful DDC write alone doesn't prove the monitor changed. Deskflow can also issue exit commands outside pointer crossings, for example during session changes.
+
+`make test` uses a simulated monitor and never writes to the real display.

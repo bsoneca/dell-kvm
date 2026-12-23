@@ -1,0 +1,68 @@
+#!/bin/zsh -f
+set -eu
+cd "${0:A:h}"
+fail() { print -u2 -- "$*"; exit 1; }
+[[ -x ./m1ddc ]] || fail 'Run make first.'
+display=$(./m1ddc display list | awk '$2 == "DELL" && $3 == "U4025QW" {print substr($4,2,36)}')
+[[ $display =~ '^[0-9A-Fa-f-]{36}$' ]] || fail 'Expected exactly one online Dell U4025QW.'
+
+read_ddc() {
+  local value attempt
+  for attempt in 1 2 3; do
+    if value=$(./m1ddc display "$display" get "$1") && [[ $value == <0-65535> ]]; then
+      print -- "$value"
+      return
+    fi
+    sleep 0.25
+  done
+  fail "Cannot read $1. Check DDC/CI."
+}
+write_ddc() {
+  ./m1ddc display "$display" set "$1" "$2" || fail "Failed to set $1."
+}
+
+layout=$(read_ddc pbp)
+# In split mode Deskflow alone moves focus. Leave both video feeds untouched.
+if [[ ${1:-} == leave && $layout != 0 ]]; then exit 0; fi
+sleep 0.15
+raw=$(read_ddc input)
+# This Dell reports HDMI as 0x1111. The input selector is the low byte.
+main=$((raw & 255))
+case ${1:-status} in
+  status)
+    sleep 0.15
+    sub=$(read_ddc pbp-input)
+    print "main=$main (raw=$raw) secondary=$sub layout=$layout"
+    ;;
+  leave)
+    case ${2:-} in
+      hdmi) here=17; other=25 ;;
+      tb) here=25; other=17 ;;
+      *) fail 'Specify leave hdmi or leave tb.' ;;
+    esac
+    [[ $main == $here ]] || fail 'This Mac is not the active source.'
+    write_ddc input "$other"
+    ;;
+  learn|toggle)
+    [[ $main == 17 ]] || fail 'Use the HDMI Mac with HDMI as the main input.'
+    sleep 0.15
+    sub=$(read_ddc pbp-input)
+    [[ $sub == 25 ]] || fail 'Select Thunderbolt as the secondary input on the Dell.'
+    if [[ $1 == learn ]]; then
+      [[ $layout != 0 ]] || fail 'First select 50/50 PBP on the Dell.'
+      print -- "$layout" > .split
+      print "Saved layout $layout"
+    else
+      [[ -f .split ]] || fail 'Run ./kvm learn with the Dell in 50/50 PBP first.'
+      split=$(<.split)
+      [[ $split == <1-65535> ]] || fail 'Invalid saved layout.'
+      case $layout in
+        0) target=$split ;;
+        $split) target=0 ;;
+        *) fail 'Unexpected layout. Select full screen or the learned split.' ;;
+      esac
+      write_ddc pbp "$target"
+    fi
+    ;;
+  *) fail 'Usage: kvm [status | leave hdmi | leave tb | learn | toggle]' ;;
+esac
