@@ -5,15 +5,15 @@ Deskflow shares the keyboard and mouse over the LAN. Each Mac tells the U4025QW 
 ## Pair in split view first
 
 1. Keep both Macs on the LAN independently of the monitor's USB hub. Connect the keyboard and receiver directly to the HDMI Mac so the Dell can't disconnect them when video changes. Eject any drives attached to the monitor before switching. Quit DDPM on both Macs.
-2. Use the Dell joystick to enable DDC/CI and select PIP/PBP → 50%–50%, HDMI on the left and Thunderbolt on the right. Keep the joystick accessible for recovery.
-3. Put this directory on each Mac. Run `make` in it with Xcode Command Line Tools installed to build the pinned [m1ddc](https://github.com/waydabber/m1ddc). Run `./kvm status` on each. On HDMI run `./kvm learn` once while both pictures are visible. This records the firmware's split value without changing the monitor.
+2. Put this directory on each Mac. Run `make` in it with Xcode Command Line Tools installed to build the pinned [m1ddc](https://github.com/waydabber/m1ddc).
+3. Run `./kvm status` on HDMI. With `main=17 secondary=25` and `layout=0`, run `./kvm toggle` to request the default split (36). Confirm HDMI is on the left and Thunderbolt on the right. Run `./kvm toggle` again to return to full screen. To override the default, select a split with the joystick and run `./kvm learn` on HDMI.
 4. Install [Deskflow 1.27](https://github.com/deskflow/deskflow/releases/tag/v1.27.0) on both Macs. Grant the requested macOS input permissions. Use HDMI as server, Thunderbolt as client, arranged left to right with their actual Deskflow names. Keep TLS on and verify the peer fingerprints before trusting. Leave clipboard sharing off unless you want to share copied content. Check that the pointer and typing work in both directions before adding commands.
 5. In Deskflow settings enable the **exit command** on each Mac. Use the absolute path printed by `pwd` in place of `/path/to/dell-kvm`. Deskflow doesn't expand `~`. Leave enter commands disabled.
 
    - HDMI: `/path/to/dell-kvm/kvm leave hdmi`
    - Thunderbolt: `/path/to/dell-kvm/kvm leave tb`
 
-6. On HDMI, bind a macOS Shortcut (Run Shell Script) to `/path/to/dell-kvm/kvm toggle`. Use it with focus on HDMI. It alternates between HDMI full screen and the learned split. Set a short switch delay on the Deskflow server to prevent accidental crossings. Optionally bind Deskflow's `switchToNextScreen()` to a separate hotkey.
+6. On HDMI, bind a macOS Shortcut (Run Shell Script) to `/path/to/dell-kvm/kvm toggle`. Use it with focus on HDMI. It alternates between HDMI full screen and the configured split. Set a short switch delay on the Deskflow server to prevent accidental crossings. Optionally bind Deskflow's `switchToNextScreen()` to a separate hotkey.
 
 ## Check the first switch
 

@@ -53,13 +53,14 @@ case ${1:-status} in
       print -- "$layout" > .split
       print "Saved layout $layout"
     else
-      [[ -f .split ]] || fail 'Run ./kvm learn with the Dell in 50/50 PBP first.'
-      split=$(<.split)
+      # The U4025QW advertises and accepts E9=0x24 for side-by-side mode.
+      split=36
+      if [[ -f .split ]]; then split=$(<.split); fi
       [[ $split == <1-65535> ]] || fail 'Invalid saved layout.'
       case $layout in
         0) target=$split ;;
         $split) target=0 ;;
-        *) fail 'Unexpected layout. Select full screen or the learned split.' ;;
+        *) fail 'Unexpected layout. Select full screen or the configured split.' ;;
       esac
       write_ddc pbp "$target"
     fi

@@ -28,8 +28,12 @@ PBP=36 ./kvm leave hdmi
 PBP=36 ./kvm leave tb
 if ./kvm leave tb || ./kvm learn || SUB=15 ./kvm toggle || PBP=bad ./kvm leave hdmi; then exit 1; fi
 [[ ! -e writes ]]
-PBP=36 ./kvm learn
+if PBP=33 ./kvm toggle; then exit 1; fi
 ./kvm toggle
 PBP=36 ./kvm toggle
 [[ $(<writes) == $'pbp 36\npbp 0' ]]
+rm writes
+PBP=39 ./kvm learn
+./kvm toggle
+[[ $(<writes) == 'pbp 39' ]]
 print 'Passed'
