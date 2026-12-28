@@ -23,7 +23,7 @@ final class App: NSObject, NSApplicationDelegate {
     let sharing = Sharing()
     var current: Mode?
     var busy = false
-    var restoreHDMI = false
+    var restore: Mode?
     var message: String?
     var shortcuts = Set<Mode>()
 
@@ -35,8 +35,12 @@ final class App: NSObject, NSApplicationDelegate {
         sharing.changed = { [weak self] in self?.update() }
         sharing.switchVideo = { [weak self] mode in
             guard let self else { return }
-            if self.busy && mode == .studio { self.restoreHDMI = true }
+            if self.busy { self.restore = mode }
             else { self.run(mode) }
+        }
+        sharing.layoutReceived = { [weak self] mode in
+            self?.current = mode
+            self?.update()
         }
         for name in [NSWorkspace.willSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
             NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(endSession), name: name, object: nil)
@@ -122,9 +126,9 @@ final class App: NSObject, NSApplicationDelegate {
                 self.sharing.busy = false
                 self.current = mode
                 self.message = errorText
-                if self.restoreHDMI {
-                    self.restoreHDMI = false
-                    self.run(.studio)
+                if let restore = self.restore {
+                    self.restore = nil
+                    self.run(restore)
                     return
                 }
                 self.sharing.videoChanged(mode, reversed: reversed, requested: target)

@@ -77,9 +77,9 @@ struct Panel: View {
                 case .off: EmptyView()
                 case .setup:
                     if let issue = sharing.issue { Text(issue).foregroundStyle(.orange) }
-                    Text("Connect the keyboard and mouse to the HDMI Mac.").foregroundStyle(.secondary)
-                    Button("Share from HDMI") { sharing.pair(host: true) }.buttonStyle(.borderedProminent)
-                    Text("On Thunderbolt, enter the HDMI Mac’s code to allow remote control.").foregroundStyle(.secondary)
+                    Text("Pair only with a trusted Mac. Each Mac can control the other’s pointer and keyboard.").foregroundStyle(.secondary)
+                    Button("Create code on HDMI") { sharing.pair(host: true) }.buttonStyle(.borderedProminent)
+                    Text("On Thunderbolt, enter the HDMI Mac’s code.").foregroundStyle(.secondary)
                     HStack {
                         SecureField("Pairing code", text: $sharing.code).textFieldStyle(.roundedBorder)
                         Button("Join") { sharing.pair(host: false) }.buttonStyle(.bordered).disabled(sharing.code.isEmpty)
@@ -90,9 +90,17 @@ struct Panel: View {
                 case .joining:
                     Text("Looking for the HDMI Mac…")
                 case .paired:
-                    Label(sharing.remote ? "Controlling Thunderbolt" : "Connected · HDMI in control", systemImage: "lock.fill")
-                        .foregroundStyle(Color.accentColor)
-                    Text("Cross the divider in split view or the right edge on HDMI. Esc returns to HDMI.").foregroundStyle(.secondary)
+                    switch sharing.direction {
+                    case .local:
+                        Label("Connected · Two-way control", systemImage: "lock.fill").foregroundStyle(Color.accentColor)
+                        Text("Cross the divider on the Dell. Hold Option to stay on this Mac. In full screen, go right from HDMI or left from Thunderbolt.").foregroundStyle(.secondary)
+                    case .sending:
+                        Label("Controlling \(sharing.peer.detail)", systemImage: "keyboard.fill").foregroundStyle(Color.accentColor)
+                        Text("Cross back or press Esc to return to this Mac.").foregroundStyle(.secondary)
+                    case .receiving:
+                        Label("Controlled by \(sharing.peer.detail)", systemImage: "keyboard.fill").foregroundStyle(Color.accentColor)
+                        Text("Press Esc to end remote control and stay paired.").foregroundStyle(.secondary)
+                    }
                 }
             }.font(.callout).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 10).padding(.vertical, 4)
             Divider().padding(.vertical, 7)

@@ -15,9 +15,9 @@ test:
 test-network: build/test-network
 	build/test-network
 
-build/test-network: Link.swift tests/Network.swift
+build/test-network: Link.swift Panel.swift Sharing.swift tests/Network.swift
 	mkdir -p build
-	swiftc Link.swift tests/Network.swift -o build/test-network
+	swiftc $^ -o build/test-network
 
 bundle = build/Dell KVM.app/Contents
 .PHONY: app

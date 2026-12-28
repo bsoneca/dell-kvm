@@ -4,7 +4,7 @@ import Network
 
 // One ordered stream per session. No input history or pairing secrets on disk.
 enum Packet: Codable, Equatable {
-    case ping, take(Double, Bool), back(Double)
+    case ping, take(Double, Bool), back(Double), layout(Int, Bool)
     case move(Int, Int), button(Int, Bool), scroll(Int, Int)
     case key(UInt16, Bool, Bool), modifier(UInt16, UInt64), release
 }
@@ -26,9 +26,10 @@ final class Link {
     var failed: (String) -> Void = { _ in }
 
     func start(code: String, host: Bool) throws {
-        let identity = Data("Dell KVM 1".utf8)
+        // A one-way peer must never silently accept a two-way pairing.
+        let identity = Data("Dell KVM 2".utf8)
         let key = Data(code.utf8)
-        let name = "Dell-" + SHA256.hash(data: key).prefix(8).map { String(format: "%02x", $0) }.joined()
+        let name = "Dell-2-" + SHA256.hash(data: key).prefix(8).map { String(format: "%02x", $0) }.joined()
         let tls = NWProtocolTLS.Options()
         let options = tls.securityProtocolOptions
         sec_protocol_options_add_pre_shared_key(options,

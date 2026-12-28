@@ -6,14 +6,19 @@ final class Sharing: ObservableObject {
     @Published var phase = Phase.off
     @Published var code = ""
     @Published var issue: String?
-    @Published var remote = false
+    enum Direction { case local, sending, receiving }
+    @Published var direction = Direction.local
+    var remote: Bool { direction != .local }
     var host = false
+    var home: Mode { host ? .studio : .macbook }
+    var peer: Mode { host ? .macbook : .studio }
     var changed: () -> Void = {}
     var switchVideo: (Mode) -> Void = { _ in }
+    var layoutReceived: (Mode) -> Void = { _ in }
     var mode: Mode?
     var reversed = false
     var busy = false
-    private var link: Link?
+    var link: Link?
     private var tap: CFMachPort?
     private var source: CFRunLoopSource?
     private var point = CGPoint.zero
@@ -22,7 +27,18 @@ final class Sharing: ObservableObject {
     private var flags = CGEventFlags()
     private var entry = 0.5
     private var pending = false
-    private var bounds: CGRect? {
+    private var previous: CGPoint?
+    private var returnAtRight = false
+    private var exitLeft: Bool { mode == .split ? host == reversed : !host }
+    private static let injected: Int64 = 0x44454C4C4B564D
+    // Keep the macOS input boundary separate so tests never move the real cursor.
+    var setHidden: (Bool) -> Void = { hidden in
+        if hidden { CGDisplayHideCursor(CGMainDisplayID()) }
+        else { CGDisplayShowCursor(CGMainDisplayID()) }
+    }
+    var warp: (CGPoint) -> Void = { CGWarpMouseCursorPosition($0) }
+    var inject: (CGEvent) -> Void = { $0.post(tap: .cghidEventTap) }
+    var bounds: () -> CGRect? = {
         guard let screen = NSScreen.screens.first(where: { $0.localizedName.contains("U4025QW") }),
               let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? UInt32 else { return nil }
         return CGDisplayBounds(id)
@@ -34,7 +50,7 @@ final class Sharing: ObservableObject {
             issue = "Allow Dell KVM in Privacy & Security → Accessibility, then try again."
             changed(); return
         }
-        if host && !CGPreflightListenEventAccess() {
+        if !CGPreflightListenEventAccess() {
             CGRequestListenEventAccess()
             issue = "Allow Input Monitoring, then reopen Dell KVM."
             changed(); return
@@ -53,7 +69,8 @@ final class Sharing: ObservableObject {
             guard let self else { return }
             self.code = ""
             self.phase = .paired
-            if host && !self.installTap() { self.stop("Allow Accessibility and Input Monitoring, then reopen the app."); return }
+            guard self.installTap() else { self.stop("Allow Accessibility and Input Monitoring, then reopen the app."); return }
+            if host, let mode = self.mode { self.link?.send(.layout(mode.rawValue, self.reversed)) }
             self.changed()
         }
         session.failed = { [weak self, weak session] reason in
@@ -70,12 +87,12 @@ final class Sharing: ObservableObject {
         if let tap { CFMachPortInvalidate(tap) }
         tap = nil; source = nil
         link?.stop(); link = nil
-        let restoreHDMI = host && (remote || pending) && mode != .split
-        if host && remote { CGDisplayShowCursor(CGMainDisplayID()) }
-        if !host { releaseInput() }
-        pending = false; remote = false; code = ""; issue = reason
+        let restore = (direction == .sending || pending) && mode != .split
+        if direction == .sending { setHidden(false) }
+        if direction == .receiving { releaseInput() }
+        pending = false; direction = .local; previous = nil; code = ""; issue = reason
         phase = reason == nil ? .off : .setup
-        if restoreHDMI { switchVideo(.studio) }
+        if restore { switchVideo(home) }
         changed()
     }
 
@@ -99,18 +116,33 @@ final class Sharing: ObservableObject {
         return true
     }
 
-    private func handle(_ event: CGEvent) -> Bool {
+    // A trackpad sample can skip the last pixel and land on an adjacent built-in display.
+    private static func crossed(_ location: CGPoint, from previous: CGPoint?, dx: Int, frame: CGRect, left: Bool) -> Bool {
+        guard location.y >= frame.minY, location.y < frame.maxY,
+              frame.contains(location) || previous.map(frame.contains) == true else { return false }
+        return left ? dx < 0 && location.x <= frame.minX + 1 : dx > 0 && location.x >= frame.maxX - 2
+    }
+
+    func handle(_ event: CGEvent) -> Bool {
+        guard event.getIntegerValueField(.eventSourceUserData) != Self.injected else { return false }
         let dx = Int(event.getIntegerValueField(.mouseEventDeltaX))
-        if !remote {
-            guard event.type == .mouseMoved, !busy, !pending, let mode, mode != .macbook,
-                  let frame = bounds, frame.contains(event.location),
+        if direction == .receiving {
+            if event.type == .keyDown && event.getIntegerValueField(.keyboardEventKeycode) == kVK_Escape {
+                sendBack(0.5); return true
+            }
+            return false
+        }
+        if direction == .local {
+            guard event.type == .mouseMoved else { return false }
+            let last = previous
+            previous = event.location
+            guard !busy, !pending, let mode, mode != peer, let frame = bounds(),
                   event.flags.intersection([.maskCommand, .maskControl, .maskAlternate, .maskShift]).isEmpty else { return false }
-            let left = mode == .split && reversed
-            guard left ? dx < 0 && event.location.x <= frame.minX + 1 : dx > 0 && event.location.x >= frame.maxX - 2 else { return false }
+            guard Self.crossed(event.location, from: last, dx: dx, frame: frame, left: exitLeft) else { return false }
             entry = (event.location.y - frame.minY) / frame.height
             if mode == .split { forward() }
-            else { pending = true; switchVideo(.macbook) }
-            return false
+            else { pending = true; switchVideo(peer) }
+            return true
         }
         let key = UInt16(truncatingIfNeeded: event.getIntegerValueField(.keyboardEventKeycode))
         switch event.type {
@@ -137,55 +169,79 @@ final class Sharing: ObservableObject {
     func videoChanged(_ newMode: Mode?, reversed: Bool, requested: Mode?) {
         mode = newMode
         self.reversed = reversed
-        guard host && phase == .paired else { return }
+        guard phase == .paired else { return }
         let crossing = pending
         pending = false
-        if newMode == .macbook && (crossing || requested == .macbook) && !remote { forward() }
-        else if remote && (newMode == .studio || newMode == nil || requested == .split) { returnHome(0.5) }
+        if let newMode, requested != nil || newMode == .split { link?.send(.layout(newMode.rawValue, reversed)) }
+        if direction == .receiving && requested != nil { sendBack(0.5) }
+        if newMode == peer && (crossing || requested == peer) && !remote {
+            if !crossing { entry = 0.5 }
+            forward()
+        } else if direction == .sending && (newMode == home || newMode == nil || requested == .split) { returnHome(0.5) }
     }
 
     private func forward() {
         guard let link, link.connected else { return }
-        remote = true
-        CGDisplayHideCursor(CGMainDisplayID())
-        link.send(.take(entry, mode == .split && reversed))
+        direction = .sending
+        setHidden(true)
+        link.send(.take(entry, exitLeft))
         changed()
     }
 
     private func returnHome(_ y: Double) {
-        guard host && remote else { return }
-        remote = false
+        guard direction == .sending else { return }
+        direction = .local
+        previous = nil
         link?.send(.release)
-        CGDisplayShowCursor(CGMainDisplayID())
-        if let frame = bounds {
-            CGWarpMouseCursorPosition(CGPoint(x: mode == .split && reversed ? frame.minX + 12 : frame.maxX - 12,
-                                              y: frame.minY + frame.height * min(0.99, max(0, y))))
+        setHidden(false)
+        if let frame = bounds() {
+            warp(CGPoint(x: exitLeft ? frame.minX + 12 : frame.maxX - 12,
+                         y: frame.minY + frame.height * min(0.99, max(0, y))))
         }
-        if mode == .macbook { switchVideo(.studio) }
+        if mode == peer { switchVideo(home) }
         changed()
     }
 
-    private func receive(_ packet: Packet) {
-        if host {
-            if case let .back(y) = packet { returnHome(y) }
+    private func sendBack(_ y: Double) {
+        releaseInput()
+        direction = .local
+        previous = nil
+        link?.send(.back(y))
+        changed()
+    }
+
+    func receive(_ packet: Packet) {
+        if case let .layout(raw, reversed) = packet, let layout = Mode(rawValue: raw) {
+            self.reversed = reversed
+            mode = layout
+            layoutReceived(layout)
             return
         }
-        if case .release = packet { releaseInput(); remote = false; changed(); return }
-        guard let frame = bounds else { stop("Connect the Dell to receive input."); return }
-        if case let .take(y, left) = packet {
-            guard !remote else { return }
-            reversed = left
-            point = CGPoint(x: left ? frame.maxX - 8 : frame.minX + 8, y: frame.minY + frame.height * min(0.99, max(0,y)))
-            CGWarpMouseCursorPosition(point)
-            remote = true; changed(); return
+        if case let .back(y) = packet { returnHome(y); return }
+        if case .release = packet {
+            if direction == .receiving { releaseInput(); direction = .local; previous = nil; changed() }
+            return
         }
-        guard remote else { return }
+        guard let frame = bounds() else { stop("Connect the Dell to receive input."); return }
+        if case let .take(y, left) = packet {
+            // HDMI wins simultaneous crossings. The other tap must stop forwarding first.
+            if direction == .sending {
+                if host { return }
+                setHidden(false)
+            }
+            guard direction != .receiving else { return }
+            returnAtRight = left
+            point = CGPoint(x: left ? frame.maxX - 8 : frame.minX + 8, y: frame.minY + frame.height * min(0.99, max(0,y)))
+            warp(point)
+            direction = .receiving; changed(); return
+        }
+        guard direction == .receiving else { return }
         var event: CGEvent?
         switch packet {
         case let .move(dx, dy):
             let x = point.x + CGFloat(dx)
-            if buttons.isEmpty && keys.isEmpty && flags.isEmpty && (reversed ? x >= frame.maxX : x < frame.minX) {
-                remote = false; link?.send(.back((point.y - frame.minY) / frame.height)); changed(); return
+            if buttons.isEmpty && keys.isEmpty && flags.isEmpty && (returnAtRight ? x >= frame.maxX : x < frame.minX) {
+                sendBack((point.y - frame.minY) / frame.height); return
             }
             point.x = min(frame.maxX-1, max(frame.minX, x))
             point.y = min(frame.maxY-1, max(frame.minY, point.y + CGFloat(dy)))
@@ -210,18 +266,24 @@ final class Sharing: ObservableObject {
         default: return
         }
         event?.flags = flags
-        event?.post(tap: .cghidEventTap)
+        post(event)
+    }
+
+    private func post(_ event: CGEvent?) {
+        guard let event else { return }
+        event.setIntegerValueField(.eventSourceUserData, value: Self.injected)
+        inject(event)
     }
 
     private func releaseInput() {
-        for key in keys { CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: false)?.post(tap: .cghidEventTap) }
+        for key in keys { post(CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: false)) }
         for b in buttons {
-            CGEvent(mouseEventSource: nil, mouseType: [.leftMouseUp,.rightMouseUp,.otherMouseUp][b], mouseCursorPosition: point,
-                    mouseButton: CGMouseButton(rawValue: UInt32(b))!)?.post(tap: .cghidEventTap)
+            post(CGEvent(mouseEventSource: nil, mouseType: [.leftMouseUp,.rightMouseUp,.otherMouseUp][b], mouseCursorPosition: point,
+                    mouseButton: CGMouseButton(rawValue: UInt32(b))!))
         }
         if !flags.isEmpty {
             let clear = CGEvent(keyboardEventSource: nil, virtualKey: 56, keyDown: false)
-            clear?.type = .flagsChanged; clear?.flags = []; clear?.post(tap: .cghidEventTap)
+            clear?.type = .flagsChanged; clear?.flags = []; post(clear)
         }
         keys.removeAll(); buttons.removeAll(); flags = []
     }

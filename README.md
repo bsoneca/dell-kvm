@@ -23,13 +23,14 @@ Run `./kvm studio` for HDMI, `./kvm macbook` for Thunderbolt, or `./kvm split` f
 
 ## Network KVM (preview)
 
-Install the preview on both Macs. For existing Homebrew installations, quit Dell KVM and run `brew update && brew upgrade --cask bsoneca/tap/dell-kvm`.
+Use Preview 2 on both Macs. Preview 1 cannot pair with it. To upgrade a Homebrew install, quit Dell KVM, run `brew update && brew upgrade --cask bsoneca/tap/dell-kvm`, then reopen the app and pair again.
 
-Connect the keyboard and mouse directly to the HDMI Mac. Connect both Macs to the Dell and the same trusted LAN. Quit other input sharing tools. Start in split view so both menus are visible.
+Connect both Macs to the Dell and the same trusted LAN. Use either Mac’s own keyboard, mouse or trackpad. Quit other input sharing tools. Start in split view so both menus are visible.
 
-1. Open **Network KVM → Set Up** on both Macs. Allow Accessibility and Local Network when prompted. The HDMI Mac may also need Input Monitoring and a restart of the app.
-2. Choose **Share from HDMI**. Enter the private, single-session code on the Thunderbolt Mac and click **Join**. This grants the HDMI Mac control of the other Mac. Only pair computers you trust.
-3. Cross the divider to move input without changing video. In HDMI full screen, cross the right edge to switch to Thunderbolt. Cross back or press Escape to return. Use the HDMI Mac to change layouts.
+1. Open **Network KVM → Set Up** on both Macs. Allow Accessibility, Input Monitoring and Local Network when prompted. Reopen the app if needed.
+2. Choose **Create code on HDMI**. Enter the private, single-session code on the Thunderbolt Mac and click **Join**. Each Mac can now control the other. Only pair computers you trust.
+3. From either Mac’s half of the Dell, move across the divider. Hold Option while crossing to reach an adjacent laptop display instead. In full screen, cross the right edge from HDMI or the left edge from Thunderbolt to switch video too.
+4. Cross back or press Escape on either keyboard to return control. To change which keyboard drives the session, return control first, then cross from the other Mac.
 
 The keyboard icon indicates remote control. Disconnect from either menu to end the encrypted session. Pair again after disconnection, sleep or lock. The app doesn't share the clipboard or stream video. If the monitor doesn't follow, use the Dell joystick to select HDMI.
 
