@@ -11,8 +11,24 @@ enum Packet: Codable, Equatable {
 
 final class Link {
     static let service = "_dellkvm._tcp"
-    static let alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
-    static func newCode() -> String { String((0..<20).map { _ in alphabet.randomElement()! }) }
+    // Nine independent choices from 2,848 short words retain over 100 bits of entropy.
+    static let words: [String] = {
+        guard let url = Bundle.main.url(forResource: "PairingWords", withExtension: "txt"),
+              let text = try? String(contentsOf: url, encoding: .utf8) else { return [] }
+        let list = text.split(whereSeparator: \.isNewline).map(String.init)
+        return list.count == 2848 && Set(list).count == list.count ? list : []
+    }()
+
+    static func newCode() -> String {
+        guard !words.isEmpty else { return "" }
+        return (0..<9).map { _ in words.randomElement()! }.joined(separator: " ")
+    }
+
+    static func normalizedCode(_ input: String) -> String? {
+        let parts = input.lowercased().split { $0.isWhitespace || $0 == "-" }.map(String.init)
+        guard parts.count == 9, parts.allSatisfy(words.contains) else { return nil }
+        return parts.joined(separator: " ")
+    }
 
     private var listener: NWListener?
     private var peer: NWConnection?
@@ -62,7 +78,7 @@ final class Link {
             guard let self else { return }
             let elapsed = ProcessInfo.processInfo.systemUptime - self.lastSeen
             if elapsed > (self.connected ? 4 : host ? 180 : 20) {
-                self.abort(self.connected ? "Connection lost. Pair again." : "Pairing timed out. Check the code and local network.")
+                self.abort(self.connected ? "Connection lost. Pair again." : "Pairing timed out. Check the words and local network.")
             } else if self.connected { self.send(.ping) }
         }
     }

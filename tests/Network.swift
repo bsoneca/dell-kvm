@@ -5,6 +5,10 @@ import Carbon
 @main struct NetworkTest {
     static func main() throws {
         let host = Link(), client = Link(), code = Link.newCode()
+        let typed = code.uppercased().replacingOccurrences(of: " ", with: " - ")
+        precondition(code.split(separator: " ").count == 9 && Link.normalizedCode(typed) == code)
+        precondition(Link.normalizedCode(code + " apple") == nil)
+        precondition(Link.normalizedCode("apple bunny candy chair cloud green happy lemon xyzzy") == nil)
         let packets: [Packet] = [.take(0.34, true), .move(13, -4), .button(0, true), .button(0, false),
             .modifier(56, 131072), .key(5, true, false), .key(5, false, false), .scroll(-2, 9), .release]
         var seen = [Packet]()
@@ -38,7 +42,7 @@ import Carbon
         }
         host.failed = { _ in record(host, "disconnect"); disconnected = true }
         try host.start(code: code, host: true)
-        try client.start(code: code, host: false)
+        try client.start(code: Link.normalizedCode(typed)!, host: false)
         let deadline = Date().addingTimeInterval(10)
         func wait(_ done: () -> Bool, line: UInt = #line) {
             while !done() && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }

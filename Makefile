@@ -15,9 +15,10 @@ test:
 test-network: build/test-network
 	build/test-network
 
-build/test-network: Link.swift Panel.swift Sharing.swift tests/Network.swift
+build/test-network: Link.swift Panel.swift Sharing.swift tests/Network.swift PairingWords.txt
 	mkdir -p build
-	swiftc $^ -o build/test-network
+	cp PairingWords.txt build/
+	swiftc $(filter %.swift,$^) -o build/test-network
 
 bundle = build/Dell KVM.app/Contents
 .PHONY: app
@@ -25,6 +26,6 @@ app: m1ddc
 	mkdir -p "$(bundle)/MacOS" "$(bundle)/Resources"
 	swiftc -target arm64-apple-macosx13.0 -O main.swift Panel.swift Link.swift Sharing.swift -o "$(bundle)/MacOS/DellKVM"
 	cp Info.plist "$(bundle)/"
-	cp kvm m1ddc .ddc/LICENSE "$(bundle)/Resources/"
+	cp kvm m1ddc .ddc/LICENSE PairingWords.txt PairingWords-LICENSE.txt "$(bundle)/Resources/"
 	codesign --force --sign - "$(bundle)/Resources/m1ddc"
 	codesign --force --sign - "build/Dell KVM.app"

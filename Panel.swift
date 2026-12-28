@@ -78,15 +78,17 @@ struct Panel: View {
                 case .setup:
                     if let issue = sharing.issue { Text(issue).foregroundStyle(.orange) }
                     Text("Pair only with a trusted Mac. Each Mac can control the other’s pointer and keyboard.").foregroundStyle(.secondary)
-                    Button("Create code on HDMI") { sharing.pair(host: true) }.buttonStyle(.borderedProminent)
-                    Text("On Thunderbolt, enter the HDMI Mac’s code.").foregroundStyle(.secondary)
+                    Button("Create phrase on HDMI") { sharing.pair(host: true) }.buttonStyle(.borderedProminent)
+                    Text("On Thunderbolt, enter the nine words with spaces or hyphens.").foregroundStyle(.secondary)
                     HStack {
-                        SecureField("Pairing code", text: $sharing.code).textFieldStyle(.roundedBorder)
+                        SecureField("Pairing phrase", text: $sharing.code).textFieldStyle(.roundedBorder)
                         Button("Join") { sharing.pair(host: false) }.buttonStyle(.bordered).disabled(sharing.code.isEmpty)
                     }
                 case .waiting:
-                    Text("Enter this code on the Thunderbolt Mac within 3 minutes. Keep it private.").foregroundStyle(.secondary)
-                    Text(sharing.code).font(.system(size: 16, weight: .medium, design: .monospaced)).textSelection(.enabled)
+                    Text("Enter these words in order on the Thunderbolt Mac within 3 minutes. Keep them private.").foregroundStyle(.secondary)
+                    let words = sharing.code.split(separator: " ")
+                    Text(stride(from: 0, to: words.count, by: 3).map { words[$0...].prefix(3).joined(separator: "  ") }.joined(separator: "\n"))
+                        .font(.system(size: 16, weight: .medium, design: .rounded)).lineSpacing(5).textSelection(.enabled)
                 case .joining:
                     Text("Looking for the HDMI Mac…")
                 case .paired:

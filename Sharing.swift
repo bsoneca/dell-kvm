@@ -56,9 +56,13 @@ final class Sharing: ObservableObject {
             changed(); return
         }
         self.host = host
-        code = host ? Link.newCode() : code.uppercased().filter { !$0.isWhitespace && $0 != "-" }
-        guard code.count == 20, code.allSatisfy(Link.alphabet.contains) else {
-            issue = "Enter the 20 characters shown on the HDMI Mac."
+        guard !Link.words.isEmpty else {
+            issue = "Missing pairing words. Reinstall Dell KVM."
+            changed(); return
+        }
+        if host { code = Link.newCode() }
+        guard let phrase = Link.normalizedCode(code) else {
+            issue = "Check all nine words and their spelling."
             changed(); return
         }
         issue = nil
@@ -77,7 +81,7 @@ final class Sharing: ObservableObject {
             if self?.link === session { self?.stop(reason) }
         }
         session.received = { [weak self] in self?.receive($0) }
-        do { try session.start(code: code, host: host) }
+        do { try session.start(code: phrase, host: host) }
         catch { stop(error.localizedDescription) }
         changed()
     }
