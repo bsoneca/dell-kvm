@@ -1,8 +1,21 @@
 # Dell KVM for two Macs
 
+## Install with Homebrew
+
+Requires Apple silicon and macOS 13 or later.
+
+```sh
+brew install --cask bsoneca/tap/dell-kvm
+open -a "Dell KVM"
+```
+
+The app is ad hoc signed, not notarized. macOS may block the first launch.
+
 ## Menu bar app
 
-Run `make app` on Apple silicon and open `build/Dell KVM.app`. The app bundles the controller and m1ddc. Click the display icon to refresh the current input and select a layout, or press Control–Option–1 (Studio), Control–Option–2 (MacBook), or Control–Option–3 (split). Only registered shortcuts appear. Shortcuts work on the Mac receiving the keystrokes, so install the app on both Macs if the keyboard follows the monitor. The checkmark reflects the monitor's selection, not the presence of a video signal.
+Click the display icon to select a layout, or press Control–Option–1 (HDMI), Control–Option–2 (Thunderbolt), or Control–Option–3 (split). Only registered shortcuts appear. Install the app on both Macs if the keyboard follows the monitor. The checkmark reflects the monitor's selection, not the presence of a video signal.
+
+To build from source, run `make app` and open `build/Dell KVM.app`. The app bundles the controller and m1ddc.
 
 ## Direct monitor controls (no Deskflow needed)
 
