@@ -1,5 +1,15 @@
 # Dell KVM for two Macs
 
+## Menu bar app
+
+Run `make app` on Apple silicon and open `build/Dell KVM.app`. The app bundles the controller and m1ddc. Click the display icon to refresh the current input and select a layout, or press Control–Option–1 (Studio), Control–Option–2 (MacBook), or Control–Option–3 (split). Only registered shortcuts appear. Shortcuts work on the Mac receiving the keystrokes, so install the app on both Macs if the keyboard follows the monitor. The checkmark reflects the monitor's selection, not the presence of a video signal.
+
+## Direct monitor controls (no Deskflow needed)
+
+Run `./kvm studio` for HDMI, `./kvm macbook` for Thunderbolt, or `./kvm split` for both. `./kvm toggle` switches between split and full screen while preserving the current primary input. Use HDMI first if you want the Studio on the left. These commands control video, not network input. The Dell's USB assignments determine whether its hub follows video. Eject attached storage first and keep the joystick available if a source is asleep or disconnected.
+
+## Optional network input sharing
+
 Deskflow shares the keyboard and mouse over the LAN. Each Mac tells the U4025QW to change video when the pointer leaves it in full screen. In picture-by-picture (PBP), only focus changes. This prototype needs two Apple silicon Macs and one U4025QW. The second Mac and physical switching still need testing.
 
 ## Pair in split view first
@@ -13,7 +23,7 @@ Deskflow shares the keyboard and mouse over the LAN. Each Mac tells the U4025QW 
    - HDMI: `/path/to/dell-kvm/kvm leave hdmi`
    - Thunderbolt: `/path/to/dell-kvm/kvm leave tb`
 
-6. On HDMI, bind a macOS Shortcut (Run Shell Script) to `/path/to/dell-kvm/kvm toggle`. Use it with focus on HDMI. It alternates between HDMI full screen and the configured split. Set a short switch delay on the Deskflow server to prevent accidental crossings. Optionally bind Deskflow's `switchToNextScreen()` to a separate hotkey.
+6. Bind a macOS Shortcut (Run Shell Script) to `/path/to/dell-kvm/kvm toggle`. Set a short switch delay on the Deskflow server to prevent accidental crossings. Optionally bind Deskflow's `switchToNextScreen()` to a separate hotkey.
 
 ## Check the first switch
 

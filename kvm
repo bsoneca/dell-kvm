@@ -43,11 +43,23 @@ case ${1:-status} in
     [[ $main == $here ]] || fail 'This Mac is not the active source.'
     write_ddc input "$other"
     ;;
-  learn|toggle)
-    [[ $main == 17 ]] || fail 'Use the HDMI Mac with HDMI as the main input.'
+  studio|macbook)
+    [[ $main == 17 || $main == 25 ]] || fail 'Unexpected main input.'
+    if [[ $1 == studio ]]; then target=17; else target=25; fi
+    if [[ $layout != 0 ]]; then
+      write_ddc pbp 0
+      sleep 2
+      [[ $(read_ddc pbp) == 0 ]] || fail 'Could not confirm full screen.'
+      sleep 0.15
+      raw=$(read_ddc input)
+      main=$((raw & 255))
+    fi
+    if [[ $main != $target ]]; then write_ddc input "$target"; fi
+    ;;
+  learn|toggle|split)
     sleep 0.15
     sub=$(read_ddc pbp-input)
-    [[ $sub == 25 ]] || fail 'Select Thunderbolt as the secondary input on the Dell.'
+    [[ $main:$sub == 17:25 || $main:$sub == 25:17 ]] || fail 'Expected HDMI and Thunderbolt on the Dell.'
     if [[ $1 == learn ]]; then
       [[ $layout != 0 ]] || fail 'First select 50/50 PBP on the Dell.'
       print -- "$layout" > .split
@@ -59,11 +71,11 @@ case ${1:-status} in
       [[ $split == <1-65535> ]] || fail 'Invalid saved layout.'
       case $layout in
         0) target=$split ;;
-        $split) target=0 ;;
+        $split) if [[ $1 == split ]]; then exit 0; fi; target=0 ;;
         *) fail 'Unexpected layout. Select full screen or the configured split.' ;;
       esac
       write_ddc pbp "$target"
     fi
     ;;
-  *) fail 'Usage: kvm [status | leave hdmi | leave tb | learn | toggle]' ;;
+  *) fail 'Usage: kvm [status | studio | macbook | split | leave hdmi | leave tb | learn | toggle]' ;;
 esac

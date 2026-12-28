@@ -12,7 +12,7 @@ case "$2" in
 esac
 case "$3 $4" in
   'get input') echo "$MAIN" ;;
-  'get pbp') echo "$PBP" ;;
+  'get pbp') if [ -f writes ] && grep -qx 'pbp 0' writes; then echo 0; else echo "$PBP"; fi ;;
   'get pbp-input') echo "$SUB" ;;
   set*) echo "$4 $5" >> writes ;;
   *) exit 1 ;;
@@ -32,6 +32,13 @@ if PBP=33 ./kvm toggle; then exit 1; fi
 ./kvm toggle
 PBP=36 ./kvm toggle
 [[ $(<writes) == $'pbp 36\npbp 0' ]]
+rm writes
+MAIN=4377 SUB=17 ./kvm split
+MAIN=4377 SUB=17 PBP=36 ./kvm split
+MAIN=4377 SUB=17 PBP=36 ./kvm studio
+./kvm studio
+./kvm macbook
+[[ $(<writes) == $'pbp 36\npbp 0\ninput 17\ninput 25' ]]
 rm writes
 PBP=39 ./kvm learn
 ./kvm toggle
