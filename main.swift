@@ -20,8 +20,10 @@ private func controller(_ command: String) throws -> String {
 final class App: NSObject, NSApplicationDelegate {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     let popover = NSPopover()
+    let sharing = Sharing()
     var current: Mode?
     var busy = false
+    var restoreHDMI = false
     var message: String?
     var shortcuts = Set<Mode>()
 
@@ -29,6 +31,17 @@ final class App: NSObject, NSApplicationDelegate {
         item.button?.target = self
         item.button?.action = #selector(togglePanel)
         popover.behavior = .transient
+        popover.animates = false
+        sharing.changed = { [weak self] in self?.update() }
+        sharing.switchVideo = { [weak self] mode in
+            guard let self else { return }
+            if self.busy && mode == .studio { self.restoreHDMI = true }
+            else { self.run(mode) }
+        }
+        for name in [NSWorkspace.willSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
+            NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(endSession), name: name, object: nil)
+        }
+        DistributedNotificationCenter.default().addObserver(self, selector: #selector(endSession), name: Notification.Name("com.apple.screenIsLocked"), object: nil)
         var event = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         let result = InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
             var key = EventHotKeyID()
@@ -51,6 +64,10 @@ final class App: NSObject, NSApplicationDelegate {
         run(nil)
     }
 
+    @objc func endSession() { sharing.stop() }
+
+    func applicationWillTerminate(_ notification: Notification) { sharing.stop() }
+
     @objc func togglePanel() {
         if popover.isShown { popover.performClose(nil); return }
         if !busy { run(nil) }
@@ -64,31 +81,35 @@ final class App: NSObject, NSApplicationDelegate {
     }
 
     func update() {
-        let symbol = message != nil && !busy ? "exclamationmark.triangle" : "display"
+        let symbol = sharing.remote ? "keyboard.fill" : message != nil && !busy ? "exclamationmark.triangle" : "display"
         item.button?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Dell KVM")
         item.button?.toolTip = message ?? current?.title ?? "Dell KVM"
-        let panel = Panel(current: current, busy: busy, message: message, shortcuts: shortcuts, run: run)
-        if let host = popover.contentViewController as? NSHostingController<Panel> {
-            host.rootView = panel
-        } else {
-            popover.contentViewController = NSHostingController(rootView: panel)
-        }
-        popover.contentSize = popover.contentViewController!.view.fittingSize
+        let panel = Panel(sharing: sharing, current: current, busy: busy, message: message, shortcuts: shortcuts, run: run)
+        let host = NSHostingController(rootView: panel)
+        host.sizingOptions = []
+        let size = host.sizeThatFits(in: NSSize(width: 296, height: 900))
+        host.preferredContentSize = size
+        popover.contentViewController = host
+        popover.contentSize = size
     }
 
     func run(_ target: Mode?) {
         guard !busy else { return }
         busy = true
+        sharing.busy = true
         message = target.map { "Switching to \($0.title)…" }
         update()
         DispatchQueue.global(qos: .userInitiated).async {
             var mode: Mode?, errorText: String?
+            var reversed = false
             do {
                 if let target { _ = try controller(target.command) }
-                for _ in 0..<(target == nil ? 1 : 3) {
-                    if target != nil { Thread.sleep(forTimeInterval: 1) }
+                for attempt in 0..<(target == nil ? 1 : 3) {
+                    if attempt > 0 { Thread.sleep(forTimeInterval: 1) }
                     do {
-                        mode = Mode.read(try controller("status"))
+                        let status = try controller("status")
+                        mode = Mode.read(status)
+                        reversed = status.hasPrefix("main=25 ")
                         errorText = nil
                         if target == nil || mode == target { break }
                     } catch { errorText = error.localizedDescription }
@@ -96,10 +117,17 @@ final class App: NSObject, NSApplicationDelegate {
                 if errorText == nil && target != nil && mode != target { errorText = "Switch not confirmed. Check the video cable and refresh." }
                 if errorText == nil && mode == nil { errorText = "Other input or layout selected on the Dell." }
             } catch { errorText = error.localizedDescription }
-            DispatchQueue.main.async { [mode, errorText] in
+            DispatchQueue.main.async { [mode, errorText, reversed] in
                 self.busy = false
+                self.sharing.busy = false
                 self.current = mode
                 self.message = errorText
+                if self.restoreHDMI {
+                    self.restoreHDMI = false
+                    self.run(.studio)
+                    return
+                }
+                self.sharing.videoChanged(mode, reversed: reversed, requested: target)
                 self.update()
                 if target != nil && errorText != nil { self.show() }
             }

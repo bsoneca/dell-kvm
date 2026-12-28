@@ -20,6 +20,7 @@ enum Mode: Int, CaseIterable {
 }
 
 struct Panel: View {
+    @ObservedObject var sharing: Sharing
     let current: Mode?
     let busy: Bool
     let message: String?
@@ -58,6 +59,42 @@ struct Panel: View {
                 }.buttonStyle(RowStyle(selected: current == mode)).disabled(busy)
                     .accessibilityValue(current == mode ? "Selected" : "")
             }
+            Divider().padding(.vertical, 7)
+            VStack(alignment: .leading, spacing: 9) {
+                HStack {
+                    Label("Network KVM", systemImage: "keyboard").fontWeight(.medium)
+                    Spacer()
+                    switch sharing.phase {
+                    case .off:
+                        Button("Set Up…") { sharing.phase = .setup; sharing.changed() }
+                    case .paired:
+                        Button("Disconnect") { sharing.stop() }
+                    default:
+                        Button("Cancel") { sharing.stop() }
+                    }
+                }.buttonStyle(.link)
+                switch sharing.phase {
+                case .off: EmptyView()
+                case .setup:
+                    if let issue = sharing.issue { Text(issue).foregroundStyle(.orange) }
+                    Text("Connect the keyboard and mouse to the HDMI Mac.").foregroundStyle(.secondary)
+                    Button("Share from HDMI") { sharing.pair(host: true) }.buttonStyle(.borderedProminent)
+                    Text("On Thunderbolt, enter the HDMI Mac’s code to allow remote control.").foregroundStyle(.secondary)
+                    HStack {
+                        SecureField("Pairing code", text: $sharing.code).textFieldStyle(.roundedBorder)
+                        Button("Join") { sharing.pair(host: false) }.buttonStyle(.bordered).disabled(sharing.code.isEmpty)
+                    }
+                case .waiting:
+                    Text("Enter this code on the Thunderbolt Mac within 3 minutes. Keep it private.").foregroundStyle(.secondary)
+                    Text(sharing.code).font(.system(size: 16, weight: .medium, design: .monospaced)).textSelection(.enabled)
+                case .joining:
+                    Text("Looking for the HDMI Mac…")
+                case .paired:
+                    Label(sharing.remote ? "Controlling Thunderbolt" : "Connected · HDMI in control", systemImage: "lock.fill")
+                        .foregroundStyle(Color.accentColor)
+                    Text("Cross the divider in split view or the right edge on HDMI. Esc returns to HDMI.").foregroundStyle(.secondary)
+                }
+            }.font(.callout).fixedSize(horizontal: false, vertical: true).padding(.horizontal, 10).padding(.vertical, 4)
             Divider().padding(.vertical, 7)
             HStack {
                 Text("Dell KVM").foregroundStyle(.secondary)

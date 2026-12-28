@@ -1,0 +1,300 @@
+{
+    "ir": {
+        "sha256": "7386dca777a79e7e863f6e308d64675ce9203404260349531cd2d340cbe70f75"
+    },
+    "name": "kvm",
+    "rules": "v1",
+    "machines": {
+        "session": {
+            "config": {
+                "id": "session",
+                "initial": "waiting",
+                "startIn": [
+                    "waiting"
+                ],
+                "states": {
+                    "waiting": {
+                        "on": {
+                            "pair": [
+                                {
+                                    "target": "active",
+                                    "actions": []
+                                }
+                            ],
+                            "disconnect": [
+                                {
+                                    "target": "closed",
+                                    "actions": []
+                                }
+                            ]
+                        },
+                        "meta": {
+                            "ignore": [
+                                "packet"
+                            ]
+                        }
+                    },
+                    "active": {
+                        "on": {
+                            "packet": [
+                                {
+                                    "target": "active",
+                                    "actions": []
+                                }
+                            ],
+                            "disconnect": [
+                                {
+                                    "target": "closed",
+                                    "actions": []
+                                }
+                            ]
+                        },
+                        "meta": {
+                            "ignore": [
+                                "pair"
+                            ]
+                        }
+                    },
+                    "closed": {
+                        "meta": {
+                            "ignore": [
+                                "pair",
+                                "packet",
+                                "disconnect"
+                            ]
+                        }
+                    }
+                }
+            },
+            "setup": {
+                "types": {
+                    "key": "id",
+                    "context": {
+                        "id": "int"
+                    },
+                    "spawnedBy": "outside",
+                    "input": [],
+                    "events": {
+                        "pair": {
+                            "tier": "outside",
+                            "payload": {}
+                        },
+                        "packet": {
+                            "tier": "outside",
+                            "payload": {}
+                        },
+                        "disconnect": {
+                            "tier": "outside",
+                            "payload": {}
+                        }
+                    }
+                },
+                "reads": {},
+                "guards": {},
+                "actions": {}
+            }
+        },
+        "display": {
+            "config": {
+                "id": "display",
+                "initial": "hdmi",
+                "startIn": [
+                    "hdmi"
+                ],
+                "states": {
+                    "hdmi": {
+                        "on": {
+                            "hdmi": [
+                                {
+                                    "target": "hdmi",
+                                    "actions": []
+                                }
+                            ],
+                            "tb": [
+                                {
+                                    "target": "tb",
+                                    "actions": []
+                                }
+                            ],
+                            "split": [
+                                {
+                                    "target": "split_hdmi",
+                                    "actions": []
+                                }
+                            ],
+                            "toggle": [
+                                {
+                                    "target": "split_hdmi",
+                                    "actions": []
+                                }
+                            ],
+                            "cross": [
+                                {
+                                    "target": "tb",
+                                    "actions": []
+                                }
+                            ]
+                        }
+                    },
+                    "tb": {
+                        "on": {
+                            "hdmi": [
+                                {
+                                    "target": "hdmi",
+                                    "actions": []
+                                }
+                            ],
+                            "tb": [
+                                {
+                                    "target": "tb",
+                                    "actions": []
+                                }
+                            ],
+                            "split": [
+                                {
+                                    "target": "split_tb",
+                                    "actions": []
+                                }
+                            ],
+                            "toggle": [
+                                {
+                                    "target": "split_tb",
+                                    "actions": []
+                                }
+                            ],
+                            "cross": [
+                                {
+                                    "target": "hdmi",
+                                    "actions": []
+                                }
+                            ]
+                        }
+                    },
+                    "split_hdmi": {
+                        "on": {
+                            "hdmi": [
+                                {
+                                    "target": "hdmi",
+                                    "actions": []
+                                }
+                            ],
+                            "tb": [
+                                {
+                                    "target": "tb",
+                                    "actions": []
+                                }
+                            ],
+                            "split": [
+                                {
+                                    "target": "split_hdmi",
+                                    "actions": []
+                                }
+                            ],
+                            "toggle": [
+                                {
+                                    "target": "hdmi",
+                                    "actions": []
+                                }
+                            ],
+                            "cross": [
+                                {
+                                    "target": "split_hdmi",
+                                    "actions": []
+                                }
+                            ]
+                        }
+                    },
+                    "split_tb": {
+                        "on": {
+                            "hdmi": [
+                                {
+                                    "target": "hdmi",
+                                    "actions": []
+                                }
+                            ],
+                            "tb": [
+                                {
+                                    "target": "tb",
+                                    "actions": []
+                                }
+                            ],
+                            "split": [
+                                {
+                                    "target": "split_tb",
+                                    "actions": []
+                                }
+                            ],
+                            "toggle": [
+                                {
+                                    "target": "tb",
+                                    "actions": []
+                                }
+                            ],
+                            "cross": [
+                                {
+                                    "target": "split_tb",
+                                    "actions": []
+                                }
+                            ]
+                        }
+                    }
+                }
+            },
+            "setup": {
+                "types": {
+                    "key": "id",
+                    "context": {
+                        "id": "int"
+                    },
+                    "spawnedBy": "outside",
+                    "input": [],
+                    "events": {
+                        "hdmi": {
+                            "tier": "outside",
+                            "payload": {}
+                        },
+                        "tb": {
+                            "tier": "outside",
+                            "payload": {}
+                        },
+                        "split": {
+                            "tier": "outside",
+                            "payload": {}
+                        },
+                        "toggle": {
+                            "tier": "outside",
+                            "payload": {}
+                        },
+                        "cross": {
+                            "tier": "outside",
+                            "payload": {}
+                        }
+                    }
+                },
+                "reads": {},
+                "guards": {},
+                "actions": {}
+            }
+        }
+    },
+    "properties": {
+        "single_session": {
+            "note": "A disconnected session cannot resume. Pair again with a new session.",
+            "stays": {
+                "machine": "session",
+                "states": [
+                    "closed"
+                ]
+            }
+        }
+    },
+    "bounds": {
+        "instances": 2,
+        "contacts": [],
+        "clock": [
+            0
+        ],
+        "clockMs": 3600000,
+        "values": {}
+    }
+}
