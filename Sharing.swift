@@ -8,7 +8,12 @@ final class Sharing: ObservableObject {
     @Published var code = ""
     @Published var issue: String?
     enum Direction { case local, sending, receiving }
-    @Published var direction = Direction.local
+    @Published private(set) var direction = Direction.local {
+        didSet {
+            // Includes disconnect, tap timeout and losing a simultaneous crossing.
+            if oldValue == .sending && direction != .sending { associateMouse(true) }
+        }
+    }
     var remote: Bool { direction != .local }
     var host = false
     var home: Mode { host ? .studio : .macbook }
@@ -16,7 +21,11 @@ final class Sharing: ObservableObject {
     var changed: () -> Void = {}
     var switchVideo: (Mode) -> Void = { _ in }
     var layoutReceived: (Mode) -> Void = { _ in }
-    var mode: Mode?
+    var mode: Mode? {
+        didSet {
+            if mode != .split && direction == .local { cursorHidden = false }
+        }
+    }
     var reversed = false
     var busy = false
     var link: Link?
@@ -28,11 +37,20 @@ final class Sharing: ObservableObject {
     private var flags = CGEventFlags()
     private var entry = 0.5
     private var pending = false
+    var toggleRegistered = false
+    private var toggleHeld = false
     private var previous: CGPoint?
     private var returnAtRight = false
     private var exitLeft: Bool { mode == .split ? host == reversed : !host }
     private static let injected: Int64 = 0x44454C4C4B564D
+    // CoreGraphics counts hide calls, so a parked cursor must not be hidden twice.
+    private var cursorHidden = false {
+        didSet { if oldValue != cursorHidden { setHidden(cursorHidden) } }
+    }
     // Keep the macOS input boundary separate so tests never move the real cursor.
+    var associateMouse: (Bool) -> Void = { connected in
+        CGAssociateMouseAndMouseCursorPosition(connected ? 1 : 0)
+    }
     var setHidden: (Bool) -> Void = { hidden in
         if hidden { CGDisplayHideCursor(CGMainDisplayID()) }
         else { CGDisplayShowCursor(CGMainDisplayID()) }
@@ -100,9 +118,10 @@ final class Sharing: ObservableObject {
         tap = nil; source = nil
         link?.stop(); link = nil
         let restore = (direction == .sending || pending) && mode != .split
-        if direction == .sending { setHidden(false) }
+        cursorHidden = false
         if direction == .receiving { releaseInput() }
         pending = false; direction = .local; previous = nil; code = ""; issue = reason
+        toggleHeld = false
         phase = reason == nil ? .off : .setup
         if restore { switchVideo(home) }
         changed()
@@ -135,25 +154,60 @@ final class Sharing: ObservableObject {
         return left ? dx < 0 && location.x <= frame.minX + 1 : dx > 0 && location.x >= frame.maxX - 2
     }
 
+    func toggleMac() {
+        guard !busy, !pending, let mode else { return }
+        if mode != .split {
+            if direction == .receiving { sendBack(0.5) }
+            else { switchVideo(mode == .studio ? .macbook : .studio) }
+            return
+        }
+        guard phase == .paired else { return }
+        if direction == .sending { returnHome(0.5) }
+        else if buttons.isEmpty && keys.isEmpty && flags.isEmpty { cross(at: 0.5) }
+    }
+
+    private func cross(at y: Double) {
+        entry = y
+        // End the old direction before taking control on the same ordered link.
+        if direction == .receiving { sendBack(entry) }
+        if mode == .split { forward() }
+        else { pending = true; switchVideo(peer) }
+    }
+
     func handle(_ event: CGEvent) -> Bool {
         guard event.getIntegerValueField(.eventSourceUserData) != Self.injected else { return false }
+        if direction == .local && cursorHidden {
+            switch event.type {
+            case .keyDown, .keyUp, .flagsChanged: break
+            default: cursorHidden = false
+            }
+        }
+        // Let Carbon see both halves even if the modifiers are released first.
+        if toggleRegistered, event.type == .keyDown || event.type == .keyUp,
+           event.getIntegerValueField(.keyboardEventKeycode) == kVK_Space {
+            if event.type == .keyDown && event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
+                toggleHeld = event.flags.intersection([.maskControl, .maskAlternate, .maskCommand, .maskShift]) == [.maskControl, .maskAlternate]
+            }
+            if toggleHeld {
+                if event.type == .keyUp { toggleHeld = false }
+                return false
+            }
+        }
         let dx = Int(event.getIntegerValueField(.mouseEventDeltaX))
         if direction == .receiving {
             if event.type == .keyDown && event.getIntegerValueField(.keyboardEventKeycode) == kVK_Escape {
                 sendBack(0.5); return true
             }
-            return false
+            guard mode == .split, buttons.isEmpty, keys.isEmpty, flags.isEmpty else { return false }
         }
-        if direction == .local {
+        if direction != .sending {
             guard event.type == .mouseMoved else { return false }
             let last = previous
             previous = event.location
             guard !busy, !pending, let mode, mode != peer, let frame = bounds(),
                   event.flags.intersection([.maskCommand, .maskControl, .maskAlternate, .maskShift]).isEmpty else { return false }
             guard Self.crossed(event.location, from: last, dx: dx, frame: frame, left: exitLeft) else { return false }
-            entry = (event.location.y - frame.minY) / frame.height
-            if mode == .split { forward() }
-            else { pending = true; switchVideo(peer) }
+            cross(at: (event.location.y - frame.minY) / frame.height)
             return true
         }
         let key = UInt16(truncatingIfNeeded: event.getIntegerValueField(.keyboardEventKeycode))
@@ -195,7 +249,9 @@ final class Sharing: ObservableObject {
     private func forward() {
         guard let link, link.connected else { return }
         direction = .sending
-        setHidden(true)
+        cursorHidden = true
+        // Keep relative mouse deltas for the peer without moving the local cursor.
+        associateMouse(false)
         link.send(.take(entry, exitLeft))
         changed()
     }
@@ -205,7 +261,7 @@ final class Sharing: ObservableObject {
         direction = .local
         previous = nil
         link?.send(.release)
-        setHidden(false)
+        cursorHidden = false
         if let frame = bounds() {
             warp(CGPoint(x: exitLeft ? frame.minX + 12 : frame.maxX - 12,
                          y: frame.minY + frame.height * min(0.99, max(0, y))))
@@ -214,12 +270,17 @@ final class Sharing: ObservableObject {
         changed()
     }
 
-    private func sendBack(_ y: Double) {
+    private func finishReceiving() {
         releaseInput()
+        cursorHidden = mode == .split
         direction = .local
         previous = nil
-        link?.send(.back(y))
         changed()
+    }
+
+    private func sendBack(_ y: Double) {
+        finishReceiving()
+        link?.send(.back(y))
     }
 
     func receive(_ packet: Packet) {
@@ -231,19 +292,18 @@ final class Sharing: ObservableObject {
         }
         if case let .back(y) = packet { returnHome(y); return }
         if case .release = packet {
-            if direction == .receiving { releaseInput(); direction = .local; previous = nil; changed() }
+            if direction == .receiving { finishReceiving() }
             return
         }
         guard let frame = bounds() else { stop("Connect the Dell to receive input."); return }
         if case let .take(y, left) = packet {
             // HDMI wins simultaneous crossings. The other tap must stop forwarding first.
-            if direction == .sending {
-                if host { return }
-                setHidden(false)
-            }
+            if direction == .sending && host { return }
             guard direction != .receiving else { return }
+            cursorHidden = false
             returnAtRight = left
             point = CGPoint(x: left ? frame.maxX - 8 : frame.minX + 8, y: frame.minY + frame.height * min(0.99, max(0,y)))
+            previous = point
             warp(point)
             direction = .receiving; changed(); return
         }
@@ -252,7 +312,8 @@ final class Sharing: ObservableObject {
         switch packet {
         case let .move(dx, dy):
             let x = point.x + CGFloat(dx)
-            if buttons.isEmpty && keys.isEmpty && flags.isEmpty && (returnAtRight ? x >= frame.maxX : x < frame.minX) {
+            if buttons.isEmpty, keys.isEmpty, flags.isEmpty,
+               Self.crossed(CGPoint(x: x, y: point.y), from: point, dx: dx, frame: frame, left: !returnAtRight) {
                 sendBack((point.y - frame.minY) / frame.height); return
             }
             point.x = min(frame.maxX-1, max(frame.minX, x))

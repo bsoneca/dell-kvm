@@ -4,7 +4,7 @@
   <key>CFBundleName</key><string>Dell KVM</string>
   <key>CFBundleIdentifier</key><string>local.bruno.DellKVM</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleVersion</key><string>4</string>
+  <key>CFBundleVersion</key><string>5</string>
   <key>CFBundleShortVersionString</key><string>1.1.0</string>
   <key>NSLocalNetworkUsageDescription</key><string>Pair with your other Mac for keyboard and mouse sharing.</string>
   <key>NSBonjourServices</key><array><string>_dellkvm._tcp</string></array>

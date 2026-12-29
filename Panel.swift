@@ -59,6 +59,16 @@ struct Panel: View {
                 }.buttonStyle(RowStyle(selected: current == mode)).disabled(busy)
                     .accessibilityValue(current == mode ? "Selected" : "")
             }
+            if current != nil && (current != .split || sharing.phase == .paired) {
+                Button { sharing.toggleMac() } label: {
+                    HStack(spacing: 11) {
+                        Image(systemName: "arrow.left.arrow.right").frame(width: 28)
+                        Text("Switch Macs")
+                        Spacer()
+                        if sharing.toggleRegistered { Text("⌃⌥Space").font(.callout).foregroundStyle(.secondary) }
+                    }.padding(10).contentShape(Rectangle())
+                }.buttonStyle(RowStyle(selected: false)).disabled(busy)
+            }
             Divider().padding(.vertical, 7)
             VStack(alignment: .leading, spacing: 9) {
                 HStack {

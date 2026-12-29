@@ -54,14 +54,22 @@ import Carbon
 
         let hdmi = Sharing(), tb = Sharing()
         var posted = [CGEvent](), video = [Mode]()
-        var hidden = 0, landing = CGPoint.zero
+        var detached = Set<Mode>()
+        var hidden = Set<Mode>(), landing = CGPoint.zero
         for side in [hdmi, tb] {
             side.host = side === hdmi
             side.phase = .paired
             side.link = side.host ? host : client
             side.bounds = { CGRect(x: 0, y: 0, width: 2560, height: 2160) }
             side.warp = { landing = $0 }
-            side.setHidden = { hidden += $0 ? 1 : -1 }
+            side.associateMouse = { [home = side.home] connected in
+                if connected { precondition(detached.remove(home) != nil) }
+                else { precondition(detached.insert(home).inserted) }
+            }
+            side.setHidden = { [home = side.home] hide in
+                if hide { precondition(hidden.insert(home).inserted) }
+                else { precondition(hidden.remove(home) != nil) }
+            }
             side.inject = { posted.append($0) }
             side.switchVideo = { video.append($0) }
             side.link!.received = { [unowned side] packet in
@@ -86,36 +94,104 @@ import Carbon
         precondition(!tb.handle(move(2540, -60)))
         precondition(tb.handle(move(2567, 27)))
         wait { hdmi.direction == .receiving }
-        precondition(landing == CGPoint(x: 8, y: 540) && hidden == 1)
+        precondition(landing == CGPoint(x: 8, y: 540) && hidden == [.macbook])
         precondition(tb.handle(move(2568, 16)))
         precondition(tb.handle(CGEvent(keyboardEventSource: nil, virtualKey: 5, keyDown: true)!))
         wait { posted.count == 2 }
         precondition(posted[0].location.x == 24 && posted[1].type == .keyDown)
+        precondition(tb.handle(move(2568, -23)))
+        wait { posted.last?.location.x == 1 }
+        precondition(hdmi.direction == .receiving)
         precondition(hdmi.handle(escape))
         wait { !tb.remote }
-        precondition(posted.last?.type == .keyUp && hidden == 0)
+        precondition(posted.last?.type == .keyUp && hidden == [.studio])
+        precondition(!hdmi.handle(posted[0]) && hidden == [.studio])
+        precondition(!hdmi.handle(move(40, 3)) && hidden.isEmpty)
         precondition(hdmi.handle(move(0, -5)))
         wait { tb.direction == .receiving }
         precondition(landing.x == 2552 && !hdmi.handle(posted[0]))
         precondition(hdmi.handle(move(0, 9)))
         wait { !hdmi.remote && !tb.remote }
-        precondition(hidden == 0 && video.isEmpty)
+        precondition(hidden == [.macbook] && video.isEmpty)
 
         tb.videoChanged(.macbook, reversed: true, requested: .macbook)
+        precondition(hidden.isEmpty)
         precondition(tb.handle(move(0, -1)))
         precondition(video == [.studio] && !tb.remote)
         tb.videoChanged(.studio, reversed: false, requested: .studio)
         wait { hdmi.direction == .receiving }
         precondition(tb.handle(escape))
         wait { !hdmi.remote }
-        precondition(video == [.studio, .macbook] && hidden == 0)
+        precondition(video == [.studio, .macbook] && hidden.isEmpty)
         hdmi.videoChanged(.split, reversed: false, requested: .split)
         wait { tb.mode == .split && !tb.reversed }
+        // Each physical mouse should move only the opposite pointer after crossing.
+        precondition(hdmi.handle(move(2559, 6)))
+        wait { tb.direction == .receiving }
+        precondition(hdmi.handle(move(2559, 31)))
+        wait { posted.last?.location.x == 39 }
+        precondition(detached == [.studio] && hidden == [.studio] && !tb.handle(posted.last!))
+        // The return should fire at the same threshold as a local crossing.
+        precondition(hdmi.handle(move(2559, -37)))
+        wait { posted.last?.location.x == 2 }
+        precondition(hdmi.handle(move(2559, -1)))
+        wait { !hdmi.remote && !tb.remote }
+        precondition(detached.isEmpty && hidden == [.macbook])
+        precondition(tb.handle(move(0, -3)))
+        wait { hdmi.direction == .receiving }
+        precondition(tb.handle(move(0, -17)))
+        wait { posted.last?.location.x == 2535 }
+        precondition(detached == [.macbook] && hidden == [.macbook] && !hdmi.handle(posted.last!))
+        precondition(tb.handle(move(0, 23)))
+        wait { !hdmi.remote && !tb.remote }
+        precondition(hidden == [.studio])
         precondition(hdmi.handle(move(2559, 6)) && tb.handle(move(0, -3)))
         wait { hdmi.direction == .sending && tb.direction == .receiving }
-        precondition(hidden == 1 && landing.x == 8)
-        precondition(hdmi.handle(escape))
-        wait { !tb.remote }
+        precondition(detached == [.studio] && hidden == [.studio] && landing.x == 8)
+        // Pick up the receiving Mac's trackpad without first pressing Escape.
+        precondition(!tb.handle(move(200, 20)) && !tb.handle(move(0, -8, option: true)))
+        precondition(hdmi.handle(CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown,
+                                         mouseCursorPosition: .zero, mouseButton: .left)!))
+        wait { posted.last?.type == .leftMouseDown }
+        precondition(!tb.handle(move(0, -8)) && tb.direction == .receiving)
+        precondition(hdmi.handle(CGEvent(mouseEventSource: nil, mouseType: .leftMouseUp,
+                                         mouseCursorPosition: .zero, mouseButton: .left)!))
+        wait { posted.last?.type == .leftMouseUp }
+        precondition(tb.handle(move(0, -8)))
+        wait { hdmi.direction == .receiving && tb.direction == .sending }
+        precondition(hidden == [.macbook] && landing.x == 2552 && video == [.studio, .macbook])
+        precondition(tb.handle(move(0, -10)))
+        wait { posted.last?.location.x == 2542 }
+        precondition(tb.handle(escape))
+        wait { !hdmi.remote && !tb.remote }
+        precondition(detached.isEmpty && hidden == [.studio])
+        hdmi.toggleMac()
+        wait { tb.direction == .receiving }
+        precondition(landing.y == 1080 && hidden == [.studio])
+        hdmi.toggleRegistered = true
+        let space = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_Space), keyDown: true)!
+        space.flags = [.maskControl, .maskAlternate]
+        precondition(!hdmi.handle(space))
+        space.setIntegerValueField(.keyboardEventAutorepeat, value: 1)
+        space.flags = []
+        precondition(!hdmi.handle(space))
+        space.type = .keyUp
+        precondition(!hdmi.handle(space))
+        hdmi.toggleMac()
+        wait { !tb.remote && !hdmi.remote }
+        precondition(hidden == [.macbook] && video == [.studio, .macbook])
+
+        hdmi.videoChanged(.studio, reversed: false, requested: .studio)
+        hdmi.toggleMac()
+        precondition(video == [.studio, .macbook, .macbook] && !hdmi.remote)
+        hdmi.videoChanged(.macbook, reversed: false, requested: .macbook)
+        wait { tb.direction == .receiving }
+        hdmi.toggleMac()
+        precondition(video.suffix(2) == [.macbook, .studio])
+        hdmi.videoChanged(.studio, reversed: false, requested: .studio)
+        wait { !tb.remote && !hdmi.remote }
+        hdmi.videoChanged(.split, reversed: false, requested: .split)
+        wait { tb.mode == .split }
         precondition(tb.handle(move(0, -4)))
         precondition(tb.handle(CGEvent(keyboardEventSource: nil, virtualKey: 7, keyDown: true)!))
         wait { posted.last?.type == .keyDown }
@@ -127,7 +203,7 @@ import Carbon
         tb.stop()
         record(client, "disconnect")
         wait { disconnected }
-        precondition(!host.connected && !hdmi.remote && !tb.remote && hidden == 0)
+        precondition(!host.connected && !hdmi.remote && !tb.remote && hidden.isEmpty && detached.isEmpty)
         precondition(posted.last?.type == .keyUp && posted.last?.getIntegerValueField(.keyboardEventKeycode) == 7)
         if !CommandLine.arguments.contains("--trace") { print("Two-way encrypted handoff and disconnect passed") }
     }

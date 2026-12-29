@@ -46,16 +46,26 @@ final class App: NSObject, NSApplicationDelegate {
             NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(endSession), name: name, object: nil)
         }
         DistributedNotificationCenter.default().addObserver(self, selector: #selector(endSession), name: Notification.Name("com.apple.screenIsLocked"), object: nil)
-        var event = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        var events = [kEventHotKeyPressed, kEventHotKeyReleased].map {
+            EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32($0))
+        }
         let result = InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
             var key = EventHotKeyID()
             guard GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil,
                                     MemoryLayout<EventHotKeyID>.size, nil, &key) == noErr,
-                  key.signature == 0x444B564D, let mode = Mode(rawValue: Int(key.id) - 1) else { return OSStatus(eventNotHandledErr) }
-            app.run(mode)
+                  key.signature == 0x444B564D else { return OSStatus(eventNotHandledErr) }
+            if key.id == 0 {
+                // A held shortcut can repeat presses, but has only one release.
+                if GetEventKind(event) == kEventHotKeyReleased { app.toggleMac() }
+            } else if GetEventKind(event) == kEventHotKeyPressed, let mode = Mode(rawValue: Int(key.id) - 1) {
+                app.run(mode)
+            }
             return noErr
-        }, 1, &event, nil, nil)
+        }, events.count, &events, nil, nil)
         if result == noErr {
+            var toggle: EventHotKeyRef?
+            sharing.toggleRegistered = RegisterEventHotKey(UInt32(kVK_Space), UInt32(controlKey | optionKey),
+                EventHotKeyID(signature: 0x444B564D, id: 0), GetApplicationEventTarget(), 0, &toggle) == noErr
             for mode in Mode.allCases {
                 let code = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3][mode.rawValue]
                 let id = EventHotKeyID(signature: 0x444B564D, id: UInt32(mode.rawValue + 1))
@@ -88,7 +98,7 @@ final class App: NSObject, NSApplicationDelegate {
         let symbol = sharing.remote ? "keyboard.fill" : message != nil && !busy ? "exclamationmark.triangle" : "display"
         item.button?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Dell KVM")
         item.button?.toolTip = message ?? current?.title ?? "Dell KVM"
-        let panel = Panel(sharing: sharing, current: current, busy: busy, message: message, shortcuts: shortcuts, run: run)
+        let panel = Panel(sharing: sharing, current: current, busy: busy, message: message, shortcuts: shortcuts) { self.run($0) }
         let host = NSHostingController(rootView: panel)
         host.sizingOptions = []
         let size = host.sizeThatFits(in: NSSize(width: 296, height: 900))
@@ -97,7 +107,13 @@ final class App: NSObject, NSApplicationDelegate {
         popover.contentSize = size
     }
 
-    func run(_ target: Mode?) {
+    func toggleMac() {
+        guard !busy else { return }
+        if sharing.phase == .paired && current != nil { sharing.toggleMac() }
+        else { run(nil, toggleAfterRefresh: true) }
+    }
+
+    func run(_ target: Mode?, toggleAfterRefresh: Bool = false) {
         guard !busy else { return }
         busy = true
         sharing.busy = true
@@ -132,8 +148,16 @@ final class App: NSObject, NSApplicationDelegate {
                     return
                 }
                 self.sharing.videoChanged(mode, reversed: reversed, requested: target)
+                if toggleAfterRefresh {
+                    if mode == .split && self.sharing.phase != .paired {
+                        self.message = "Connect Network KVM to switch control in split screen."
+                    } else if mode != nil {
+                        self.sharing.toggleMac()
+                        return
+                    }
+                }
                 self.update()
-                if target != nil && errorText != nil { self.show() }
+                if (target != nil || toggleAfterRefresh) && self.message != nil { self.show() }
             }
         }
     }
