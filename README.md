@@ -23,12 +23,12 @@ Run `./kvm studio` for HDMI, `./kvm macbook` for Thunderbolt, or `./kvm split` f
 
 ## Network KVM (preview)
 
-Use Preview 2 on both Macs. Preview 1 cannot pair with it. To upgrade a Homebrew install, quit Dell KVM, run `brew update && brew upgrade --cask bsoneca/tap/dell-kvm`, then reopen the app and pair again.
+Custom pairing requires this build on both Macs. For Preview 2 compatibility, choose **Generated** and use the nine words from the HDMI Mac. Preview 1 cannot pair with either mode.
 
 Connect both Macs to the Dell and the same trusted LAN. Use either Mac’s own keyboard, mouse or trackpad. Quit other input sharing tools. Start in split view so both menus are visible.
 
 1. Open **Network KVM → Set Up** on both Macs. Allow Accessibility, Input Monitoring and Local Network when prompted. Reopen the app if needed.
-2. Choose **Create phrase on HDMI**. Enter the nine words in order on the Thunderbolt Mac and click **Join**. Spaces and hyphens both work, and capitalization doesn't matter. The phrase expires after three minutes. Keep it private: each Mac can control the other.
+2. In **Custom**, enter the same word or PIN on both Macs. Spaces and hyphens are interchangeable and capitalization doesn't matter. Don't reuse a password. Choose **Start on HDMI**, then **Join on Thunderbolt** within three minutes. Compare the six digits and click **Numbers match** on both Macs within a minute. Cancel if they differ. Both Macs can now control each other.
 3. From either Mac’s half of the Dell, move across the divider. Hold Option while crossing to reach an adjacent laptop display instead. In full screen, cross the right edge from HDMI or the left edge from Thunderbolt to switch video too.
 4. Cross back or press Escape on either keyboard to return control. To change which keyboard drives the session, return control first, then cross from the other Mac.
 

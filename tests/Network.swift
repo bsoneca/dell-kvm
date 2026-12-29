@@ -4,6 +4,7 @@ import Carbon
 // Exercise the real Bonjour and TLS stream without requesting input permissions.
 @main struct NetworkTest {
     static func main() throws {
+        try customPairing()
         let host = Link(), client = Link(), code = Link.newCode()
         let typed = code.uppercased().replacingOccurrences(of: " ", with: " - ")
         precondition(code.split(separator: " ").count == 9 && Link.normalizedCode(typed) == code)
@@ -129,5 +130,30 @@ import Carbon
         precondition(!host.connected && !hdmi.remote && !tb.remote && hidden == 0)
         precondition(posted.last?.type == .keyUp && posted.last?.getIntegerValueField(.keyboardEventKeycode) == 7)
         if !CommandLine.arguments.contains("--trace") { print("Two-way encrypted handoff and disconnect passed") }
+    }
+
+    static func customPairing() throws {
+        precondition(Link.normalizedCode("  - ", custom: true) == nil)
+        precondition(Link.normalizedCode("0042", custom: true) == "0042")
+        precondition(Link.normalizedCode(" Ôla-MUNDO ", custom: true) == "ôla mundo")
+        let a = Link(), b = Link()
+        defer { a.stop(); b.stop() }
+        var first = "", second = "", events = [Packet]()
+        a.verify = { first = $0 }; b.verify = { second = $0 }
+        b.received = { events.append($0) }
+        try a.start(code: "sun", host: true, custom: true)
+        try b.start(code: Link.normalizedCode(" SUN ", custom: true)!, host: false, custom: true)
+        let end = Date().addingTimeInterval(10)
+        while (first.isEmpty || second.isEmpty) && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        precondition(first.count == 6 && first == second)
+        a.confirm()
+        a.send(.move(3, 4))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+        precondition(!a.connected && !b.connected && events.isEmpty)
+        b.confirm()
+        while !a.connected && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        a.send(.move(8, -2))
+        while events.isEmpty && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        precondition(a.connected && b.connected && events == [.move(8, -2)])
     }
 }

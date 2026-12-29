@@ -78,12 +78,30 @@ struct Panel: View {
                 case .setup:
                     if let issue = sharing.issue { Text(issue).foregroundStyle(.orange) }
                     Text("Pair only with a trusted Mac. Each Mac can control the other’s pointer and keyboard.").foregroundStyle(.secondary)
-                    Button("Create phrase on HDMI") { sharing.pair(host: true) }.buttonStyle(.borderedProminent)
-                    Text("On Thunderbolt, enter the nine words with spaces or hyphens.").foregroundStyle(.secondary)
-                    HStack {
-                        SecureField("Pairing phrase", text: $sharing.code).textFieldStyle(.roundedBorder)
-                        Button("Join") { sharing.pair(host: false) }.buttonStyle(.bordered).disabled(sharing.code.isEmpty)
+                    Picker("Pairing phrase", selection: Binding(get: { sharing.custom }, set: { custom in
+                        sharing.custom = custom
+                        sharing.code = ""; sharing.issue = nil; sharing.changed()
+                    })) {
+                        Text("Custom").tag(true)
+                        Text("Generated").tag(false)
+                    }.pickerStyle(.segmented).labelsHidden()
+                    if sharing.custom {
+                        Text("Use the same word or PIN on both Macs. Don’t reuse a password.").foregroundStyle(.secondary)
+                        SecureField("Your word or PIN", text: $sharing.code).textFieldStyle(.roundedBorder)
+                        HStack {
+                            Button("Start on HDMI") { sharing.pair(host: true) }.buttonStyle(.borderedProminent)
+                            Button("Join on Thunderbolt") { sharing.pair(host: false) }.buttonStyle(.bordered)
+                        }.disabled(Link.normalizedCode(sharing.code, custom: true) == nil)
+                    } else {
+                        Button("Create phrase on HDMI") { sharing.pair(host: true) }.buttonStyle(.borderedProminent)
+                        Text("On Thunderbolt, enter the nine words with spaces or hyphens.").foregroundStyle(.secondary)
+                        HStack {
+                            SecureField("Pairing phrase", text: $sharing.code).textFieldStyle(.roundedBorder)
+                            Button("Join") { sharing.pair(host: false) }.buttonStyle(.bordered).disabled(sharing.code.isEmpty)
+                        }
                     }
+                case .waiting where sharing.custom:
+                    Text("On the other Mac, enter the same word or PIN and choose Join on Thunderbolt within 3 minutes.").foregroundStyle(.secondary)
                 case .waiting:
                     Text("Enter these words in order on the Thunderbolt Mac within 3 minutes. Keep them private.").foregroundStyle(.secondary)
                     let words = sharing.code.split(separator: " ")
@@ -91,6 +109,18 @@ struct Panel: View {
                         .font(.system(size: 16, weight: .medium, design: .rounded)).lineSpacing(5).textSelection(.enabled)
                 case .joining:
                     Text("Looking for the HDMI Mac…")
+                case .verify, .confirmed:
+                    Text(sharing.code).font(.title.monospacedDigit()).tracking(3)
+                    if sharing.phase == .verify {
+                        Text("Compare both screens. Cancel if the numbers differ.").foregroundStyle(.secondary)
+                        Button("Numbers match") {
+                            sharing.phase = .confirmed
+                            sharing.link?.confirm()
+                            sharing.changed()
+                        }.buttonStyle(.borderedProminent)
+                    } else {
+                        Text("Waiting for confirmation on the other Mac…").foregroundStyle(.secondary)
+                    }
                 case .paired:
                     switch sharing.direction {
                     case .local:

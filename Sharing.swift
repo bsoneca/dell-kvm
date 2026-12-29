@@ -2,8 +2,9 @@ import Cocoa
 import Carbon
 
 final class Sharing: ObservableObject {
-    enum Phase { case off, setup, waiting, joining, paired }
+    enum Phase { case off, setup, waiting, joining, verify, confirmed, paired }
     @Published var phase = Phase.off
+    @Published var custom = true
     @Published var code = ""
     @Published var issue: String?
     enum Direction { case local, sending, receiving }
@@ -56,19 +57,26 @@ final class Sharing: ObservableObject {
             changed(); return
         }
         self.host = host
-        guard !Link.words.isEmpty else {
+        guard custom || !Link.words.isEmpty else {
             issue = "Missing pairing words. Reinstall Dell KVM."
             changed(); return
         }
-        if host { code = Link.newCode() }
-        guard let phrase = Link.normalizedCode(code) else {
-            issue = "Check all nine words and their spelling."
+        if host && !custom { code = Link.newCode() }
+        guard let phrase = Link.normalizedCode(code, custom: custom) else {
+            issue = custom ? "Enter a word or PIN." : "Check all nine words and their spelling."
             changed(); return
         }
+        if custom { code = "" }
         issue = nil
         phase = host ? .waiting : .joining
         let session = Link()
         link = session
+        session.verify = { [weak self] number in
+            guard let self else { return }
+            self.code = number
+            self.phase = .verify
+            self.changed()
+        }
         session.ready = { [weak self] in
             guard let self else { return }
             self.code = ""
@@ -81,7 +89,7 @@ final class Sharing: ObservableObject {
             if self?.link === session { self?.stop(reason) }
         }
         session.received = { [weak self] in self?.receive($0) }
-        do { try session.start(code: phrase, host: host) }
+        do { try session.start(code: phrase, host: host, custom: custom) }
         catch { stop(error.localizedDescription) }
         changed()
     }
